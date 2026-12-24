@@ -106,3 +106,20 @@ test('round-trips its own format and rejects junk', () => {
     assert.deepEqual(migrate({ hello: 'world' }), emptyState());
     assert.deepEqual(migrate(null), emptyState());
 });
+
+test('imported boards cannot carry broken dates or huge ids', () => {
+    const state = migrate({
+        version: 2,
+        cards: [
+            { id: 'x'.repeat(500), title: 'A', due: '<img src=x onerror=alert(1)>', priority: '"><script>', column: 'evil' },
+            { id: 'b', title: 'B', due: '2026-13-45' },
+            { id: 'c', title: 'C', due: '2026-12-24' },
+        ],
+    });
+    assert.equal(state.cards[0].id.length, 64);
+    assert.equal(state.cards[0].due, null);
+    assert.equal(state.cards[0].priority, 'medium');
+    assert.equal(state.cards[0].column, 'todo');
+    assert.equal(state.cards[1].due, null);
+    assert.equal(state.cards[2].due, '2026-12-24');
+});

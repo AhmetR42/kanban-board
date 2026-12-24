@@ -639,6 +639,7 @@ $('#import').addEventListener('change', async (event) => {
     if (!file) return;
 
     try {
+        if (file.size > 2 * 1024 * 1024) throw new Error('File too large');
         const raw = JSON.parse(await file.text());
         const valid = Array.isArray(raw) || (raw?.version === 2 && Array.isArray(raw.cards));
         if (!valid) throw new Error('Not a board');

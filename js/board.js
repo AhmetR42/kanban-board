@@ -31,21 +31,27 @@ function renumber(cards, column) {
     return cards.map((card) => (orders.has(card.id) ? { ...card, order: orders.get(card.id) } : card));
 }
 
+// Only real calendar dates (YYYY-MM-DD) are kept; anything else from an imported file is dropped.
+export function cleanDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    return Number.isNaN(new Date(`${value}T00:00:00`).getTime()) ? null : value;
+}
+
 export function addCard(state, fields, id = newId()) {
     const title = String(fields.title ?? '').trim();
     if (!title) return state;
 
     const column = COLUMNS.includes(fields.column) ? fields.column : 'todo';
     const card = {
-        id,
+        id: String(id).slice(0, 64),
         title: title.slice(0, 120),
         description: String(fields.description ?? '').trim().slice(0, 1000),
         priority: PRIORITIES.includes(fields.priority) ? fields.priority : 'medium',
-        due: fields.due || null,
+        due: cleanDate(fields.due),
         tags: normaliseTags(fields.tags),
         column,
         order: cardsIn(state, column).length,
-        createdAt: fields.createdAt ?? new Date().toISOString(),
+        createdAt: typeof fields.createdAt === 'string' ? fields.createdAt.slice(0, 40) : new Date().toISOString(),
     };
 
     return { ...state, cards: [...state.cards, card] };
@@ -60,7 +66,7 @@ export function updateCard(state, id, fields) {
             if (fields.title !== undefined && String(fields.title).trim()) next.title = String(fields.title).trim().slice(0, 120);
             if (fields.description !== undefined) next.description = String(fields.description).trim().slice(0, 1000);
             if (PRIORITIES.includes(fields.priority)) next.priority = fields.priority;
-            if (fields.due !== undefined) next.due = fields.due || null;
+            if (fields.due !== undefined) next.due = cleanDate(fields.due);
             if (fields.tags !== undefined) next.tags = normaliseTags(fields.tags);
             return next;
         }),
@@ -118,11 +124,13 @@ export function stats(state) {
 
 // Accept saved data from this version, or the first version of this app
 // (a plain array of { id, text, column: 'todo'|'inprogress'|'done', order }).
+const MAX_CARDS = 1000;
+
 export function migrate(raw) {
     if (Array.isArray(raw)) {
         let state = emptyState();
         const columnMap = { todo: 'todo', inprogress: 'progress', done: 'done' };
-        [...raw]
+        [...raw.slice(0, MAX_CARDS)]
             .filter((task) => task && typeof task.text === 'string')
             .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
             .forEach((task) => {
@@ -133,7 +141,7 @@ export function migrate(raw) {
 
     if (raw && raw.version === 2 && Array.isArray(raw.cards)) {
         let state = emptyState();
-        for (const card of raw.cards) {
+        for (const card of raw.cards.slice(0, MAX_CARDS)) {
             if (!card || typeof card.title !== 'string' || !card.id) continue;
             state = addCard(state, card, String(card.id));
         }
